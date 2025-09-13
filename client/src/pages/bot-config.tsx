@@ -21,6 +21,10 @@ export default function BotConfig() {
   const createConfigMutation = useMutation({
     mutationFn: async (data: { token: string }) => {
       const response = await apiRequest('POST', '/api/bot-config', data);
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to configure bot');
+      }
       return response.json();
     },
     onSuccess: () => {
@@ -31,10 +35,10 @@ export default function BotConfig() {
       });
       setToken("");
     },
-    onError: () => {
+    onError: (error: Error) => {
       toast({
         title: "Error",
-        description: "Failed to configure bot. Please check your token.",
+        description: error.message || "Failed to configure bot. Please check your token.",
         variant: "destructive",
       });
     },

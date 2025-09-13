@@ -93,6 +93,12 @@ export const insertBotConfigSchema = createInsertSchema(botConfigs).pick({
   settings: true,
 });
 
+// Safe update schema that excludes sensitive fields
+export const updateBotConfigSchema = createInsertSchema(botConfigs).pick({
+  name: true,
+  settings: true,
+}).partial();
+
 export const insertTelegramUserSchema = createInsertSchema(telegramUsers).pick({
   telegramId: true,
   username: true,
@@ -149,6 +155,7 @@ export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
 export type InsertBotConfig = z.infer<typeof insertBotConfigSchema>;
+export type UpdateBotConfig = z.infer<typeof updateBotConfigSchema>;
 export type BotConfig = typeof botConfigs.$inferSelect;
 
 export type InsertTelegramUser = z.infer<typeof insertTelegramUserSchema>;

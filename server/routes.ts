@@ -2,7 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
-  insertBotConfigSchema, 
+  insertBotConfigSchema,
+  updateBotConfigSchema,
   insertTelegramUserSchema, 
   insertChannelSchema,
   insertMediaFileSchema,
@@ -50,7 +51,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/bot-config", async (req, res) => {
     try {
       const config = await storage.getBotConfig();
-      res.json(config);
+      if (config) {
+        // Remove sensitive token data from response
+        const { token, ...publicConfig } = config;
+        res.json(publicConfig);
+      } else {
+        res.json(null);
+      }
     } catch (error) {
       res.status(500).json({ message: "Failed to get bot configuration" });
     }
@@ -58,33 +65,109 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/bot-config", async (req, res) => {
     try {
-      const validatedData = insertBotConfigSchema.parse(req.body);
-      const config = await storage.createBotConfig(validatedData);
+      const { token } = req.body;
+      
+      if (!token || typeof token !== 'string') {
+        return res.status(400).json({ message: "Bot token is required" });
+      }
+
+      // Validate token with Telegram Bot API (with timeout)
+      let botInfo;
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+        
+        const response = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json'
+          }
+        });
+        
+        clearTimeout(timeoutId);
+        
+        if (!response.ok) {
+          return res.status(400).json({ 
+            message: "Invalid bot token. Please check your token and try again." 
+          });
+        }
+        
+        const data = await response.json();
+        
+        if (!data.ok || !data.result) {
+          return res.status(400).json({ 
+            message: "Invalid bot token. Please check your token and try again." 
+          });
+        }
+        
+        botInfo = data.result;
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          return res.status(408).json({ 
+            message: "Bot token validation timed out. Please try again." 
+          });
+        }
+        return res.status(400).json({ 
+          message: "Failed to validate bot token. Please check your internet connection and try again." 
+        });
+      }
+
+      // Create bot config with validated information
+      const configData = {
+        token,
+        name: botInfo.first_name,
+        username: botInfo.username,
+        settings: {}
+      };
+
+      const config = await storage.createBotConfig(configData);
       
       // Log activity
       await storage.createActivityLog({
         type: "bot_config_created",
         description: `Bot token configured for ${config.name || config.username}`,
-        metadata: { configId: config.id }
+        metadata: { configId: config.id, botId: botInfo.id }
       });
 
-      res.json(config);
+      // Return config without token
+      const { token: _, ...publicConfig } = config;
+      res.json(publicConfig);
     } catch (error) {
-      res.status(400).json({ message: "Invalid bot configuration data" });
+      console.error('Bot config creation error:', error);
+      res.status(500).json({ message: "Failed to configure bot. Please try again." });
     }
   });
 
   app.patch("/api/bot-config/:id", async (req, res) => {
     try {
       const { id } = req.params;
-      const config = await storage.updateBotConfig(id, req.body);
+      
+      // Validate request body with safe update schema (excludes token and other sensitive fields)
+      const validatedData = updateBotConfigSchema.parse(req.body);
+      
+      const config = await storage.updateBotConfig(id, validatedData);
       
       if (!config) {
         return res.status(404).json({ message: "Bot configuration not found" });
       }
 
-      res.json(config);
+      // Log activity
+      await storage.createActivityLog({
+        type: "bot_config_updated",
+        description: `Bot configuration updated`,
+        metadata: { configId: config.id, changes: Object.keys(validatedData) }
+      });
+
+      // Remove sensitive token data from response
+      const { token, ...publicConfig } = config;
+      res.json(publicConfig);
     } catch (error) {
+      if (error.name === "ZodError") {
+        return res.status(400).json({ 
+          message: "Invalid update data", 
+          errors: error.errors 
+        });
+      }
       res.status(500).json({ message: "Failed to update bot configuration" });
     }
   });

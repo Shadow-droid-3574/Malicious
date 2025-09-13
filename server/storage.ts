@@ -108,11 +108,14 @@ export class MemStorage implements IStorage {
   }
 
   async createBotConfig(insertConfig: InsertBotConfig): Promise<BotConfig> {
+    // Clear any existing bot configs (only one active config allowed)
+    this.botConfigs.clear();
+    
     const id = randomUUID();
     const config: BotConfig = { 
       ...insertConfig, 
       id, 
-      isConnected: false,
+      isConnected: true, // Set to true since validation happens before this call
       settings: insertConfig.settings || {}
     };
     this.botConfigs.set(id, config);

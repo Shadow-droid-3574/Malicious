@@ -50,15 +50,15 @@ export default function Sidebar() {
             return (
               <li key={item.name}>
                 <Link href={item.href}>
-                  <a 
-                    className={`flex items-center space-x-3 px-3 py-2 rounded-md hover:bg-accent transition-colors ${
+                  <div 
+                    className={`flex items-center space-x-3 px-3 py-2 rounded-md hover:bg-accent transition-colors cursor-pointer ${
                       isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground'
                     }`}
                     data-testid={`nav-${item.section}`}
                   >
                     <item.icon className="w-5 h-5" />
                     <span>{item.name}</span>
-                  </a>
+                  </div>
                 </Link>
               </li>
             );
